@@ -76,7 +76,7 @@ set -Eeuo pipefail
 # -----------------------------------------------------------------------------
 # Konstanten
 # -----------------------------------------------------------------------------
-SCRIPT_VERSION="1.2.1"
+SCRIPT_VERSION="1.2.2"
 GH_REPO="Enoiko/enoiko"
 GH_API="https://api.github.com/repos/${GH_REPO}"
 GH_DL="https://github.com/${GH_REPO}/releases/download"
@@ -243,6 +243,10 @@ detect_arch() {
   case "$(uname -m)" in
     x86_64|amd64)  TRIPLE="x86_64-unknown-linux-musl" ;;
     aarch64|arm64) TRIPLE="aarch64-unknown-linux-musl" ;;
+    armv6l|armv7l|armhf|armel|arm)
+       die "$(t "32-Bit-ARM-System erkannt ($(uname -m)). Enoiko gibt es nur für 64 Bit – bitte ein 64-Bit-Image verwenden (DietPi: ARMv8-Image, Raspberry Pi OS: 64-bit)." \
+                "32-bit ARM system detected ($(uname -m)). Enoiko is only available for 64-bit – please use a 64-bit image (DietPi: ARMv8 image, Raspberry Pi OS: 64-bit).")" ;;
+    i?86) die "$(t "32-Bit-x86-System erkannt. Enoiko gibt es nur für 64 Bit (x86_64)." "32-bit x86 system detected. Enoiko is only available for 64-bit (x86_64).")" ;;
     *) die "$(t "Architektur nicht unterstützt (nur x86_64 / aarch64)" "Architecture not supported (x86_64 / aarch64 only)"): $(uname -m)" ;;
   esac
 }
@@ -253,6 +257,32 @@ detect_virt() {
   elif grep -qa 'container=lxc' /proc/1/environ 2>/dev/null; then VIRT="lxc"
   elif [[ -f /.dockerenv ]]; then VIRT="docker"; fi
   if [[ "$VIRT" == "none" ]]; then VIRT="$(t "nativ/bare-metal" "native/bare-metal")"; fi
+}
+
+is_dietpi() { [[ -f /boot/dietpi/.version || -d /boot/dietpi ]]; }
+DIETPI_USERDATA="/mnt/dietpi_userdata"
+
+# Warnung bei wenig Arbeitsspeicher (Richtwerte aus der Enoiko-Anleitung)
+check_memory() {
+  local kb mb
+  kb="$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+  mb=$(( kb / 1024 ))
+  if (( mb > 0 && mb < 900 )); then
+    warn "$(t "Nur ${mb} MB Arbeitsspeicher – unter 1 GB wird Enoiko nicht empfohlen." "Only ${mb} MB of RAM – below 1 GB Enoiko is not recommended.")"
+  elif (( mb > 0 && mb < 1800 )); then
+    warn "$(t "${mb} MB Arbeitsspeicher – reicht für wenige Benutzer; Gesichtserkennung und Collabora besser nicht aktivieren." \
+              "${mb} MB of RAM – enough for a few users; better not enable face recognition or Collabora.")"
+  fi
+}
+
+# Freien Platz im Datenverzeichnis prüfen
+check_disk() {
+  local dir="$1" probe avail
+  probe="$dir"; while [[ ! -d "$probe" && "$probe" != "/" ]]; do probe="$(dirname "$probe")"; done
+  avail="$(df -Pm "$probe" 2>/dev/null | awk 'NR==2{print $4}')"
+  if [[ "$avail" =~ ^[0-9]+$ ]] && (( avail < 2048 )); then
+    warn "$(t "Nur ${avail} MB frei unter ${probe} – für Benutzerdaten ist das sehr wenig." "Only ${avail} MB free under ${probe} – that is very little for user data.")"
+  fi
 }
 
 ensure_base_tools() {
@@ -796,6 +826,8 @@ Description=Enoiko self-hosted cloud storage
 Documentation=https://github.com/${GH_REPO}
 After=${after}
 Wants=network-online.target
+# Erst starten, wenn das Datenverzeichnis eingehängt ist (z. B. externe Festplatte)
+RequiresMountsFor=${DATA_DIR}
 
 [Service]
 Type=simple
@@ -2064,6 +2096,10 @@ cmd_install() {
   detect_pkg_mgr; detect_init; detect_arch; detect_virt
   [[ "${IN_MENU:-no}" == "yes" ]] || { head1 "Enoiko Installer ${SCRIPT_VERSION}"; show_disclaimer; }
   info "System: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-Linux}") | $(t Umgebung Environment): ${VIRT} | Init: ${INIT} | Arch: ${TRIPLE%%-*}"
+  check_memory
+  if is_dietpi; then
+    info "$(t "DietPi erkannt." "DietPi detected.")"
+  fi
   if [[ "$VIRT" == "lxc" && "$INIT" == "systemd" ]]; then
     info "$(t "LXC erkannt: falls der Dienst wegen Sandbox-Optionen nicht startet, im Proxmox-Container 'nesting=1' aktivieren." \
               "LXC detected: if the service fails to start due to sandbox options, enable 'nesting=1' on the Proxmox container.")"
@@ -2074,7 +2110,13 @@ cmd_install() {
   [[ "$UNATTENDED" == "yes" ]] && info "$(t "Unbeaufsichtigte Installation – es wird nichts gefragt." "Unattended installation – no questions are asked.")"
 
   DATA_DIR="$DEFAULT_DATA_DIR"
+  # DietPi: Benutzerdaten gehören nach /mnt/dietpi_userdata (oft externe Festplatte statt SD-Karte)
+  if is_dietpi && [[ -d "$DIETPI_USERDATA" ]]; then
+    DATA_DIR="${DIETPI_USERDATA}/enoiko"
+    info "$(t "Vorschlag für das Datenverzeichnis: ${DATA_DIR} (DietPi-Benutzerdaten)" "Suggested data directory: ${DATA_DIR} (DietPi user data)")"
+  fi
   configure_interactive yes
+  check_disk "$DATA_DIR"
 
   head1 "Installation"
   create_user_and_dirs
@@ -2168,7 +2210,7 @@ cmd_status() {
   head1 "Enoiko Status"
   echo "  $(t "Installiert:  " "Installed:    ") ${INSTALLED_VERSION} (${TRIPLE})"
   echo "  Binary:        $("$BIN_LINK" --version 2>/dev/null | head -n1)"
-  echo "  Init:          ${INIT}"
+  echo "  Init:          ${INIT}$(is_dietpi && echo " (DietPi)")"
   echo "  $(t "Datenbank:    " "Database:     ") ${DB_MODE} – ${DB_USER}@${DB_HOST}:${DB_PORT}/${DB_NAME}"
   echo "  $(t "Daten:        " "Data:         ") ${DATA_DIR} ($(du -sh "$DATA_DIR" 2>/dev/null | cut -f1))"
   echo "  URL:           $(get_env OXICLOUD_BASE_URL)"

@@ -89,7 +89,7 @@ Alle Werte gehen auch als Umgebungsvariablen; sie haben Vorrang vor der Datei. D
 
 ## Note on file names
 
-Releases of this installer are versioned (`enoiko-installer-v1.2.1.sh`, …). In this repository the current version is always stored as `enoiko-installer.sh`, so the one-line install and `self-update` keep working.
+Releases of this installer are versioned (`enoiko-installer-v1.2.2.sh`, …). In this repository the current version is always stored as `enoiko-installer.sh`, so the one-line install and `self-update` keep working.
 
 ## License / Lizenz
 
