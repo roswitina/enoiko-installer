@@ -89,8 +89,14 @@ Alle Werte gehen auch als Umgebungsvariablen; sie haben Vorrang vor der Datei. D
 
 ## Note on file names
 
-Releases of this installer are versioned (`enoiko-installer-v1.2.0.sh`, …). In this repository the current version is always stored as `enoiko-installer.sh`, so the one-line install and `self-update` keep working.
+Releases of this installer are versioned (`enoiko-installer-v1.2.1.sh`, …). In this repository the current version is always stored as `enoiko-installer.sh`, so the one-line install and `self-update` keep working.
 
-## License
+## License / Lizenz
 
-MIT
+MIT – see [LICENSE](LICENSE). / MIT – siehe [LICENSE](LICENSE).
+
+## Disclaimer / Gewährleistungsausschluss
+
+**EN:** This software is provided "as is", without warranty of any kind. Use at your own risk. No liability is accepted for data loss, downtime or damage to systems. Make backups before use. This installer is not an official part of the Enoiko project.
+
+**DE:** Diese Software wird ohne jede Gewährleistung bereitgestellt. Die Nutzung erfolgt auf eigene Gefahr. Es wird keinerlei Haftung für Datenverlust, Ausfälle oder Schäden an Systemen übernommen. Vor dem Einsatz Backups anlegen. Dieser Installer ist kein offizieller Bestandteil des Enoiko-Projekts.
